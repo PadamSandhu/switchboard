@@ -1,0 +1,13 @@
+node_modules/
+package-lock.json
+.next/
+dist/
+dist-test/
+build/
+coverage/
+*.db
+*.sqlite
+.venv/
+__pycache__/
+.pytest_cache/
+.env
