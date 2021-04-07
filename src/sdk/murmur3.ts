@@ -50,3 +50,25 @@ export function computeBucket(flagKey: string, salt: string, subjectKey: string)
   return hash % 10000;
 }
 
+export function selectWeightedVariant(
+  bucket: number,
+  variants: { key: string; weightBps: number }[]
+): string | null {
+  if (variants.length === 0) {
+    return null;
+  }
+  const totalWeight = variants.reduce((acc, item) => acc + Math.max(0, item.weightBps), 0);
+  if (totalWeight <= 0) {
+    return variants[0].key;
+  }
+  const normalizedBucket = bucket;
+  let cumulative = 0;
+  for (const variant of variants) {
+    const weight = Math.max(0, variant.weightBps);
+    cumulative += weight;
+    if (normalizedBucket < cumulative) {
+      return variant.key;
+    }
+  }
+  return variants[variants.length - 1].key;
+}
