@@ -101,5 +101,72 @@ test("all 10 rule operators evaluate accurately", () => {
   assert.is(matchRuleOperator(undefined, "eq", "US"), false);
 });
 
+test("semver parser handles prerelease identifiers and build metadata", () => {
+  const parsed = parseSemver("v2.4.0-beta.2+build91");
+  assert.equal(parsed, { major: 2, minor: 4, patch: 0, prerelease: ["beta", "2"] });
+  assert.is(compareSemver("2.4.0-rc.2", "2.4.0-rc.1"), 1);
+  assert.is(compareSemver("2.4.0", "2.4.0-rc.9"), 1);
+  assert.is(compareSemver("invalid", "1.0.0"), null);
+});
+
+test("ordered rules respect priority and fall back to multivariate split", () => {
+  const flags = makeFlag({
+    rolloutBps: 10000,
+    rules: [
+      {
+        id: "r_low_priority",
+        priority: 2,
+        attribute: "country",
+        operator: "eq",
+        value: "US",
+        serveVariant: "treatment_b"
+      },
+      {
+        id: "r_high_priority",
+        priority: 1,
+        attribute: "email",
+        operator: "ends_with",
+        value: "@northstarcommerce.com",
+        serveVariant: "treatment_a"
+      }
+    ]
+  });
+  flags["feature-alpha"].variants = [
+    { key: "control", value: "v0", weightBps: 5000 },
+    { key: "treatment_a", value: "v1", weightBps: 2500 },
+    { key: "treatment_b", value: "v2", weightBps: 2500 }
+  ];
+  flags["feature-alpha"].config.defaultVariant = "control";
+  flags["feature-alpha"].config.offVariant = "control";
+
+  const staff = evaluateFlag(flags, "feature-alpha", {
+    subjectKey: "usr_9",
+    attributes: { email: "sara@northstarcommerce.com", country: "US" }
+  });
+  assert.is(staff.reason, "RULE_MATCH");
+  assert.is(staff.ruleId, "r_high_priority");
+  assert.is(staff.variant, "treatment_a");
+
+  const regular = evaluateFlag(flags, "feature-alpha", {
+    subjectKey: "usr_9",
+    attributes: { email: "buyer@example.org", country: "CA" }
+  });
+  assert.is(regular.reason, "EXPERIMENT_ALLOCATION");
+  assert.ok(["control", "treatment_a", "treatment_b"].includes(regular.variant));
+});
+
+test("rollout threshold excludes subjects at 0% and includes at 100%", () => {
+  const excluded = evaluateFlag(makeFlag({ rolloutBps: 0 }), "feature-alpha", {
+    subjectKey: "usr_100"
+  });
+  assert.is(excluded.reason, "ROLLOUT_EXCLUDED");
+  assert.is(excluded.value, false);
+
+  const included = evaluateFlag(makeFlag({ rolloutBps: 10000 }), "feature-alpha", {
+    subjectKey: "usr_100"
+  });
+  assert.is(included.reason, "DEFAULT_FALLBACK");
+  assert.is(included.value, true);
+});
 
 test.run();
