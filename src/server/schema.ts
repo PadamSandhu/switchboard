@@ -77,4 +77,24 @@ CREATE TABLE IF NOT EXISTS experiments (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  label TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_events (
+  id TEXT PRIMARY KEY,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  resource_type TEXT NOT NULL,
+  resource_key TEXT NOT NULL,
+  environment TEXT,
+  diffs_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `;
