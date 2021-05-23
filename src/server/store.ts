@@ -104,9 +104,8 @@ export class SwitchboardStore {
   }
 
   static async create(dbPath?: string): Promise<SwitchboardStore> {
-    const wasmPath = require.resolve("sql.js/dist/sql-wasm.wasm");
-    const wasmBinary = fs.readFileSync(wasmPath);
-    const SQL = await initSqlJs({ wasmBinary });
+    const wasmDir = path.dirname(require.resolve("sql.js/dist/sql-wasm.wasm"));
+    const SQL = await initSqlJs({ locateFile: (file) => path.join(wasmDir, file) });
 
     let initialBytes: Buffer | null = null;
     if (dbPath && fs.existsSync(dbPath)) {
@@ -469,5 +468,287 @@ export class SwitchboardStore {
     return { flag: updatedFlag, revision };
   }
 
+  listExperiments(environment?: EnvironmentName): Experiment[] {
+    const sql = environment
+      ? "SELECT * FROM experiments WHERE environment = $env ORDER BY created_at DESC"
+      : "SELECT * FROM experiments ORDER BY created_at DESC";
+    const rows = this.queryAll(sql, environment ? { $env: environment } : {});
+    return rows.map((row) => ({
+      id: String(row.id),
+      key: String(row.key),
+      name: String(row.name),
+      hypothesis: String(row.hypothesis),
+      flagKey: String(row.flag_key),
+      environment: String(row.environment) as EnvironmentName,
+      status: String(row.status) as Experiment["status"],
+      trafficBps: Number(row.traffic_bps),
+      allocations: JSON.parse(String(row.allocations_json)) as ExperimentAllocation[],
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at)
+    }));
+  }
 
+  createExperiment(input: CreateExperimentInput, actor = "system"): { experiment: Experiment; revision: number } {
+    const flag = this.getFlag(input.flagKey);
+    if (!flag) {
+      throw new NotFoundError(`Flag '${input.flagKey}' not found`);
+    }
+    const existing = this.queryOne("SELECT id FROM experiments WHERE key = $key", {
+      $key: input.key
+    });
+    if (existing) {
+      throw new ConflictError(`Experiment '${input.key}' already exists`);
+    }
+
+    const ts = nowIso();
+    const id = `exp_${nanoid(10)}`;
+    this.db.run(
+      "INSERT INTO experiments (id, key, name, hypothesis, flag_key, environment, status, traffic_bps, allocations_json, created_at, updated_at) VALUES ($id, $key, $name, $hyp, $fk, $env, $st, $tb, $alloc, $ts, $ts)",
+      {
+        $id: id,
+        $key: input.key,
+        $name: input.name,
+        $hyp: input.hypothesis,
+        $fk: input.flagKey,
+        $env: input.environment,
+        $st: input.status,
+        $tb: input.trafficBps,
+        $alloc: JSON.stringify(input.allocations),
+        $ts: ts
+      }
+    );
+
+    const envCfg = flag.environments[input.environment];
+    for (const alloc of input.allocations) {
+      this.db.run(
+        "UPDATE variants SET weight_bps = $w WHERE flag_key = $fk AND variant_key = $vk",
+        {
+          $w: alloc.weightBps,
+          $fk: input.flagKey,
+          $vk: alloc.variantKey
+        }
+      );
+    }
+    this.db.run(
+      "UPDATE flag_environments SET rollout_bps = $rb, version = version + 1, updated_at = $ts WHERE flag_key = $fk AND environment = $env",
+      {
+        $rb: input.trafficBps,
+        $ts: ts,
+        $fk: input.flagKey,
+        $env: input.environment
+      }
+    );
+
+    const revision = this.bumpRevision();
+    const created: Experiment = {
+      id,
+      key: input.key,
+      name: input.name,
+      hypothesis: input.hypothesis,
+      flagKey: input.flagKey,
+      environment: input.environment,
+      status: input.status,
+      trafficBps: input.trafficBps,
+      allocations: input.allocations,
+      createdAt: ts,
+      updatedAt: ts
+    };
+
+    this.recordAudit({
+      actor,
+      action: "experiment.created",
+      resourceType: "experiment",
+      resourceKey: input.key,
+      environment: input.environment,
+      before: { rolloutBps: envCfg.rolloutBps },
+      after: {
+        status: created.status,
+        trafficBps: created.trafficBps,
+        allocations: created.allocations
+      }
+    });
+
+    this.persist();
+    return { experiment: created, revision };
+  }
+
+  createApiKey(
+    label: string,
+    environment: EnvironmentName,
+    actor = "system"
+  ): { apiKey: ApiKeySummary; plaintextKey: string } {
+    const prefixMap: Record<EnvironmentName, string> = {
+      development: "sb_dev",
+      staging: "sb_stg",
+      production: "sb_live"
+    };
+    const token = nanoid(24);
+    const plaintextKey = `${prefixMap[environment]}_${token}`;
+    const prefix = plaintextKey.slice(0, 14);
+    const keyHash = hashApiKey(plaintextKey);
+    const id = `key_${nanoid(10)}`;
+    const ts = nowIso();
+
+    this.db.run(
+      "INSERT INTO api_keys (id, project_id, environment, label, prefix, key_hash, created_at) VALUES ($id, $pid, $env, $lbl, $pfx, $kh, $ts)",
+      {
+        $id: id,
+        $pid: this.projectId,
+        $env: environment,
+        $lbl: label,
+        $pfx: prefix,
+        $kh: keyHash,
+        $ts: ts
+      }
+    );
+
+    const summary: ApiKeySummary = {
+      id,
+      label,
+      environment,
+      prefix,
+      createdAt: ts
+    };
+
+    this.recordAudit({
+      actor,
+      action: "api_key.created",
+      resourceType: "api_key",
+      resourceKey: id,
+      environment,
+      before: null,
+      after: { label, prefix, environment }
+    });
+
+    this.persist();
+    return { apiKey: summary, plaintextKey };
+  }
+
+  listApiKeys(): ApiKeySummary[] {
+    const rows = this.queryAll(
+      "SELECT id, label, environment, prefix, created_at FROM api_keys ORDER BY created_at DESC"
+    );
+    return rows.map((row) => ({
+      id: String(row.id),
+      label: String(row.label),
+      environment: String(row.environment) as EnvironmentName,
+      prefix: String(row.prefix),
+      createdAt: String(row.created_at)
+    }));
+  }
+
+  verifyApiKey(plaintextKey: string): { environment: EnvironmentName; label: string } | null {
+    const keyHash = hashApiKey(plaintextKey);
+    const row = this.queryOne(
+      "SELECT environment, label FROM api_keys WHERE key_hash = $kh",
+      { $kh: keyHash }
+    );
+    if (!row) {
+      return null;
+    }
+    return {
+      environment: String(row.environment) as EnvironmentName,
+      label: String(row.label)
+    };
+  }
+
+  buildRulesetSnapshot(environment: EnvironmentName): RulesetSnapshot {
+    const flags = this.listFlags();
+    const revision = this.getProjectRevision();
+    const flagMap: RulesetSnapshot["flags"] = {};
+
+    for (const flag of flags) {
+      const envConfig = flag.environments[environment];
+      if (envConfig) {
+        flagMap[flag.key] = {
+          key: flag.key,
+          valueType: flag.valueType,
+          variants: flag.variants,
+          config: envConfig
+        };
+      }
+    }
+
+    const canonical = JSON.stringify({ environment, revision, flags: flagMap });
+    const etag = `"${crypto.createHash("sha256").update(canonical).digest("hex").slice(0, 20)}"`;
+
+    return {
+      project: this.projectSlug,
+      environment,
+      revision,
+      etag,
+      generatedAt: nowIso(),
+      flags: flagMap
+    };
+  }
+
+  recordAudit(entry: {
+    actor: string;
+    action: string;
+    resourceType: AuditEvent["resourceType"];
+    resourceKey: string;
+    environment: EnvironmentName | null;
+    before: unknown;
+    after: unknown;
+  }): AuditEvent {
+    const id = `aud_${nanoid(12)}`;
+    const ts = nowIso();
+    const diffs = computeJsonDiff(entry.before, entry.after);
+    this.db.run(
+      "INSERT INTO audit_events (id, actor, action, resource_type, resource_key, environment, diffs_json, created_at) VALUES ($id, $actor, $action, $rt, $rk, $env, $diffs, $ts)",
+      {
+        $id: id,
+        $actor: entry.actor,
+        $action: entry.action,
+        $rt: entry.resourceType,
+        $rk: entry.resourceKey,
+        $env: entry.environment,
+        $diffs: JSON.stringify(diffs),
+        $ts: ts
+      }
+    );
+    return {
+      id,
+      actor: entry.actor,
+      action: entry.action,
+      resourceType: entry.resourceType,
+      resourceKey: entry.resourceKey,
+      environment: entry.environment,
+      diffs,
+      createdAt: ts
+    };
+  }
+
+  listAuditEvents(options?: {
+    resourceKey?: string;
+    actor?: string;
+    limit?: number;
+  }): AuditEvent[] {
+    const clauses: string[] = [];
+    const params: Record<string, SqlValue> = {};
+    if (options?.resourceKey) {
+      clauses.push("resource_key = $rk");
+      params.$rk = options.resourceKey;
+    }
+    if (options?.actor) {
+      clauses.push("actor = $actor");
+      params.$actor = options.actor;
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.min(Math.max(options?.limit || 50, 1), 200);
+    const rows = this.queryAll(
+      `SELECT id, actor, action, resource_type, resource_key, environment, diffs_json, created_at FROM audit_events ${where} ORDER BY rowid DESC LIMIT ${limit}`,
+      params
+    );
+    return rows.map((row) => ({
+      id: String(row.id),
+      actor: String(row.actor),
+      action: String(row.action),
+      resourceType: String(row.resource_type) as AuditEvent["resourceType"],
+      resourceKey: String(row.resource_key),
+      environment: row.environment ? (String(row.environment) as EnvironmentName) : null,
+      diffs: JSON.parse(String(row.diffs_json)),
+      createdAt: String(row.created_at)
+    }));
+  }
 }
