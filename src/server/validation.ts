@@ -90,3 +90,14 @@ export const evaluateRequestSchema = z.object({
   })
 });
 
+export const createApiKeySchema = z.object({
+  label: z.string(),
+  environment: environmentSchema
+});
+
+export function parseEnvironment(raw: unknown): EnvironmentName {
+  if (!raw) {
+    return "production";
+  }
+  return environmentSchema.parse(raw);
+}
