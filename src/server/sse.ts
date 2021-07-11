@@ -45,6 +45,13 @@ export class SseStreamHub {
     });
     res.write(": connected\n\n");
 
+    if (typeof lastEventId === "number" && Number.isFinite(lastEventId) && lastEventId >= 0) {
+      for (const event of this.ringBuffer) {
+        if (event.id > lastEventId && (!environment || event.environment === environment)) {
+          res.write(this.formatEvent(event));
+        }
+      }
+    }
 
     return () => {
       this.subscribers.delete(id);
