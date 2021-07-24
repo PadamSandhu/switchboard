@@ -94,6 +94,122 @@ export function buildApp(options: BuildAppOptions): {
     }
   });
 
+  app.put<{ Params: { key: string; env: string } }>(
+    "/api/v1/flags/:key/environments/:env",
+    async (request, reply) => {
+      try {
+        const environment = parseEnvironment(request.params.env);
+        const body = updateFlagEnvironmentSchema.parse(request.body);
+        if (body.rolloutBps < 0 || body.rolloutBps > 10000) {
+          return reply.code(400).send({ error: "rolloutBps must be between 0 and 10000" });
+        }
+        const actor = extractActor(request);
+        const { flag, revision } = store.updateFlagEnvironment(
+          request.params.key,
+          environment,
+          body,
+          actor
+        );
+        sseHub.publish({
+          type: "flag.updated",
+          environment,
+          flagKey: flag.key,
+          revision,
+          payload: flag
+        });
+        return reply.code(200).send({ flag, revision });
+      } catch (err) {
+        if (err instanceof NotFoundError) {
+          return reply.code(404).send({ error: err.message });
+        }
+        if (err instanceof VersionConflictError) {
+          return reply.code(409).send({
+            error: err.message,
+            expectedVersion: err.expectedVersion,
+            actualVersion: err.actualVersion
+          });
+        }
+        return reply.code(400).send({ error: (err as Error).message });
+      }
+    }
+  );
+
+  app.get<{ Querystring: { environment?: string } }>(
+    "/api/v1/experiments",
+    async (request, reply) => {
+      try {
+        const environment = request.query.environment
+          ? parseEnvironment(request.query.environment)
+          : undefined;
+        return { experiments: store.listExperiments(environment) };
+      } catch (err) {
+        return reply.code(400).send({ error: (err as Error).message });
+      }
+    }
+  );
+
+  app.post("/api/v1/experiments", async (request, reply) => {
+    try {
+      const body = createExperimentSchema.parse(request.body);
+      const actor = extractActor(request);
+      const { experiment, revision } = store.createExperiment(body, actor);
+      const updatedFlag = store.getFlag(experiment.flagKey);
+      sseHub.publish({
+        type: "experiment.updated",
+        environment: experiment.environment,
+        flagKey: experiment.flagKey,
+        revision,
+        payload: { experiment, flag: updatedFlag }
+      });
+      return reply.code(201).send({ experiment, revision });
+    } catch (err) {
+      if (err instanceof NotFoundError) {
+        return reply.code(404).send({ error: err.message });
+      }
+      if (err instanceof ConflictError) {
+        return reply.code(409).send({ error: err.message });
+      }
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post("/api/v1/evaluate", async (request, reply) => {
+    try {
+      const body = evaluateRequestSchema.parse(request.body);
+      const requestedEnv: EnvironmentName = body.environment || "production";
+      const authCheck = resolveAuthorizedEnvironment(request, store, requestedEnv);
+      if (!authCheck.ok) {
+        return reply.code(401).send({ error: authCheck.message });
+      }
+      const snapshot = store.buildRulesetSnapshot(authCheck.environment);
+
+      if (body.flagKey) {
+        const result = evaluateSnapshot(snapshot, body.flagKey, body.context);
+        return {
+          environment: authCheck.environment,
+          revision: snapshot.revision,
+          result
+        };
+      }
+
+      const keys =
+        body.flagKeys && body.flagKeys.length > 0
+          ? body.flagKeys
+          : Object.keys(snapshot.flags);
+      const results: Record<string, EvaluationResult> = {};
+      for (const key of keys) {
+        results[key] = evaluateSnapshot(snapshot, key, body.context);
+      }
+      return {
+        environment: authCheck.environment,
+        revision: snapshot.revision,
+        results
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
 
   return { app, sseHub };
 }
