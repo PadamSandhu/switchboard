@@ -100,9 +100,6 @@ export function buildApp(options: BuildAppOptions): {
       try {
         const environment = parseEnvironment(request.params.env);
         const body = updateFlagEnvironmentSchema.parse(request.body);
-        if (body.rolloutBps < 0 || body.rolloutBps > 10000) {
-          return reply.code(400).send({ error: "rolloutBps must be between 0 and 10000" });
-        }
         const actor = extractActor(request);
         const { flag, revision } = store.updateFlagEnvironment(
           request.params.key,
@@ -210,6 +207,87 @@ export function buildApp(options: BuildAppOptions): {
     }
   });
 
+  app.get<{ Querystring: { environment?: string } }>(
+    "/api/v1/ruleset",
+    async (request, reply) => {
+      try {
+        const requestedEnv = parseEnvironment(request.query.environment);
+        const authCheck = resolveAuthorizedEnvironment(request, store, requestedEnv);
+        if (!authCheck.ok) {
+          return reply.code(401).send({ error: authCheck.message });
+        }
+
+        const snapshot = store.buildRulesetSnapshot(authCheck.environment);
+        const ifNoneMatch = request.headers["if-none-match"];
+        if (ifNoneMatch === snapshot.etag) {
+          return reply.code(304).header("ETag", snapshot.etag).send();
+        }
+
+        return reply
+          .code(200)
+          .header("ETag", snapshot.etag)
+          .header("Cache-Control", "private, max-age=0, must-revalidate")
+          .send(snapshot);
+      } catch (err) {
+        return reply.code(400).send({ error: (err as Error).message });
+      }
+    }
+  );
+
+  app.get<{ Querystring: { environment?: string; lastEventId?: string } }>(
+    "/api/v1/stream",
+    async (request, reply) => {
+      let environment: EnvironmentName | undefined;
+      if (request.query.environment) {
+        try {
+          environment = parseEnvironment(request.query.environment);
+        } catch (err) {
+          return reply.code(400).send({ error: (err as Error).message });
+        }
+      }
+
+      const rawLastId =
+        request.headers["last-event-id"] || request.query.lastEventId;
+      const lastEventId =
+        typeof rawLastId === "string" && rawLastId.trim().length > 0
+          ? Number(rawLastId)
+          : undefined;
+
+      reply.hijack();
+      const unsubscribe = sseHub.subscribe(reply.raw, environment, lastEventId);
+      request.raw.on("close", () => {
+        unsubscribe();
+      });
+    }
+  );
+
+  app.get<{ Querystring: { resourceKey?: string; actor?: string; limit?: string } }>(
+    "/api/v1/audit",
+    async (request) => {
+      const limit = request.query.limit ? Number(request.query.limit) : 50;
+      const events = store.listAuditEvents({
+        resourceKey: request.query.resourceKey,
+        actor: request.query.actor,
+        limit: Number.isFinite(limit) ? limit : 50
+      });
+      return { events };
+    }
+  );
+
+  app.get("/api/v1/keys", async () => {
+    return { keys: store.listApiKeys() };
+  });
+
+  app.post("/api/v1/keys", async (request, reply) => {
+    try {
+      const body = createApiKeySchema.parse(request.body);
+      const actor = extractActor(request);
+      const created = store.createApiKey(body.label, body.environment, actor);
+      return reply.code(201).send(created);
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
 
   return { app, sseHub };
 }
