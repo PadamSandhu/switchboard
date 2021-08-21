@@ -177,5 +177,83 @@ test("evaluate and ruleset endpoints support batch evaluation, ETag 304, and SDK
   store.close();
 });
 
+test("SSE delta stream delivers live updates and replays missed events via Last-Event-ID", async () => {
+  const store = await SwitchboardStore.create();
+  seedDatabase(store);
+  const { app } = buildApp({ store });
+
+  const address = await app.listen(0, "127.0.0.1");
+  const client = new SwitchboardClient({ baseUrl: address, environment: "production" });
+  const initialSync = await client.sync();
+  assert.is(initialSync.updated, true);
+  const cachedSync = await client.sync();
+  assert.is(cachedSync.updated, false);
+
+  const receivedChunks: string[] = [];
+  const sseReq = http.get(`${address}/api/v1/stream?environment=production`, {
+    agent: false
+  });
+  await new Promise<void>((resolve) => {
+    sseReq.on("response", (res) => {
+      res.on("data", (chunk: Buffer) => {
+        receivedChunks.push(chunk.toString("utf8"));
+        if (receivedChunks.join("").includes("flag.updated")) {
+          resolve();
+        }
+      });
+
+      const current = store.getFlag("search-semantic-ranker")!.environments.production;
+      void app.inject({
+        method: "PUT",
+        url: "/api/v1/flags/search-semantic-ranker/environments/production",
+        payload: {
+          enabled: current.enabled,
+          killSwitch: current.killSwitch,
+          rolloutBps: 7500,
+          defaultVariant: current.defaultVariant,
+          offVariant: current.offVariant,
+          rules: current.rules,
+          prerequisites: current.prerequisites,
+          expectedVersion: current.version
+        }
+      });
+    });
+  });
+
+  const combined = receivedChunks.join("");
+  const dataLine = combined.split("\n").find((line) => line.startsWith("data: "));
+  assert.ok(dataLine);
+  const event = JSON.parse(dataLine!.slice(6)) as RulesetDeltaEvent;
+  assert.is(event.flagKey, "search-semantic-ranker");
+  client.applyDelta(event);
+  assert.is(client.getSnapshot()!.flags["search-semantic-ranker"].config.rolloutBps, 7500);
+  sseReq.destroy();
+
+  const replayChunks: string[] = [];
+  const replayReq = http.get(`${address}/api/v1/stream?environment=production`, {
+    agent: false,
+    headers: { "Last-Event-ID": "0" }
+  });
+  await new Promise<void>((resolve) => {
+    replayReq.on("response", (res) => {
+      res.on("data", (chunk: Buffer) => {
+        replayChunks.push(chunk.toString("utf8"));
+        if (replayChunks.join("").includes("search-semantic-ranker")) {
+          resolve();
+        }
+      });
+    });
+  });
+  assert.ok(replayChunks.join("").includes("search-semantic-ranker"));
+  replayReq.destroy();
+
+  const afterMutationSync = await client.sync();
+  assert.is(afterMutationSync.updated, true);
+  const postSyncCached = await client.sync();
+  assert.is(postSyncCached.updated, false);
+
+  await app.close();
+  store.close();
+});
 
 test.run();
