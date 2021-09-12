@@ -99,3 +99,46 @@ export async function evaluateFlagRemote(
   return data.result as EvaluationResult;
 }
 
+export async function fetchExperiments(
+  environment?: EnvironmentName
+): Promise<Experiment[]> {
+  const qs = environment ? `?environment=${environment}` : "";
+  const res = await fetch(`/api/v1/experiments${qs}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch experiments: ${res.status}`);
+  }
+  const data = (await res.json()) as { experiments: Experiment[] };
+  return data.experiments;
+}
+
+export async function createExperiment(payload: {
+  key: string;
+  name: string;
+  hypothesis: string;
+  flagKey: string;
+  environment: EnvironmentName;
+  status: "draft" | "running" | "paused" | "completed";
+  trafficBps: number;
+  allocations: { variantKey: string; weightBps: number }[];
+}): Promise<{ experiment: Experiment; revision: number }> {
+  const res = await fetch("/api/v1/experiments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Failed to create experiment: ${res.status}`);
+  }
+  return data as { experiment: Experiment; revision: number };
+}
+
+export async function fetchAuditEvents(resourceKey?: string): Promise<AuditEvent[]> {
+  const qs = resourceKey ? `?resourceKey=${encodeURIComponent(resourceKey)}` : "";
+  const res = await fetch(`/api/v1/audit${qs}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch audit log: ${res.status}`);
+  }
+  const data = (await res.json()) as { events: AuditEvent[] };
+  return data.events;
+}
