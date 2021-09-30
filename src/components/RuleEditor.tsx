@@ -31,6 +31,10 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({
     null
   );
 
+  React.useEffect(() => {
+    setDraft(config);
+  }, [config]);
+
   const addRule = () => {
     const newRule: TargetingRule = {
       id: `rule_${Date.now().toString(36)}`,
