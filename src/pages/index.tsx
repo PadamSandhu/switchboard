@@ -37,7 +37,7 @@ export default function FlagsIndexPage({
     if (typeof EventSource === "undefined") {
       return;
     }
-    const source = new EventSource("/api/v1/stream");
+    const source = new EventSource(`/api/v1/stream?environment=${environment}`);
     source.onopen = () => setStreamStatus("live");
     source.onerror = () => setStreamStatus("offline");
     const refresh = () => {
