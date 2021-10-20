@@ -84,7 +84,7 @@ export default function FlagDetailPage({
         <>
           <div className="sb-card">
             <div className="sb-card-header">
-              <h2 className="sb-card-title">{`Traffic Distribution`}</h2>
+              <h2 className="sb-card-title">{`Traffic Distribution (${environment})`}</h2>
               <span className="sb-mono" style={{ color: "#59636e" }}>
                 {`type: ${currentFlag.valueType}`}
               </span>
