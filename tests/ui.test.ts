@@ -90,5 +90,47 @@ test("RuleEditor, EvaluationPlayground, and AuditFeed render domain controls", a
   store.close();
 });
 
+test("All four Next.js pages render complete HTML snapshots via SSR", async () => {
+  const store = await SwitchboardStore.create();
+  seedDatabase(store);
+  const flags = store.listFlags();
+  const experiments = store.listExperiments("production");
+  const events = store.listAuditEvents({ limit: 10 });
+
+  const indexHtml = ReactDOMServer.renderToString(
+    React.createElement(FlagsIndexPage, {
+      initialFlags: flags,
+      initialEnvironment: "production"
+    })
+  );
+  assert.ok(indexHtml.includes("checkout-one-click"));
+  assert.ok(indexHtml.includes("pricing-tier-layout"));
+
+  const detailHtml = ReactDOMServer.renderToString(
+    React.createElement(FlagDetailPage, {
+      initialFlagKey: "checkout-one-click",
+      initialFlags: flags,
+      initialEnvironment: "production"
+    })
+  );
+  assert.ok(detailHtml.includes("Traffic Distribution (production)"));
+
+  const experimentsHtml = ReactDOMServer.renderToString(
+    React.createElement(ExperimentsPage, {
+      initialExperiments: experiments,
+      initialEnvironment: "production"
+    })
+  );
+  assert.ok(experimentsHtml.includes("Q4 Pricing Grid Conversion Split"));
+
+  const auditPageHtml = ReactDOMServer.renderToString(
+    React.createElement(AuditPage, {
+      initialEvents: events,
+      initialEnvironment: "production"
+    })
+  );
+  assert.ok(auditPageHtml.includes("Immutable Audit Trail"));
+  store.close();
+});
 
 test.run();
