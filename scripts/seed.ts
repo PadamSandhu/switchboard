@@ -113,4 +113,41 @@ export function seedDatabase(store: SwitchboardStore): void {
     "elena.kovacs@northstarcommerce.com"
   );
 
+  store.createFlag(
+    {
+      key: "search-semantic-ranker",
+      name: "Vector Semantic Search Ranker",
+      description: "Blend dense vector similarity scores into catalog search results.",
+      valueType: "string",
+      variants: [
+        { key: "lexical", value: "bm25-v1", weightBps: 0 },
+        { key: "hybrid", value: "hybrid-v2", weightBps: 10000 }
+      ],
+      defaultVariant: "hybrid",
+      offVariant: "lexical",
+      rolloutBps: 4000
+    },
+    actor
+  );
+
+  store.createApiKey("Production Web Edge", "production", actor);
+  store.createApiKey("Staging Integration Runner", "staging", actor);
+}
+
+async function runCli() {
+  const dbPath =
+    process.env.SWITCHBOARD_DB_PATH ||
+    path.join(process.cwd(), "switchboard.sqlite");
+  const store = await SwitchboardStore.create(dbPath);
+  seedDatabase(store);
+  const flags = store.listFlags();
+  console.log(`Seeded ${flags.length} flags into ${dbPath}`);
+  store.close();
+}
+
+if (require.main === module) {
+  runCli().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
 }
