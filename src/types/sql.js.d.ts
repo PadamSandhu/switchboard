@@ -28,6 +28,7 @@ declare module "sql.js" {
 
   export interface SqlJsConfig {
     locateFile?: (file: string, prefix: string) => string;
+    wasmBinary?: Uint8Array | Buffer;
   }
 
   export interface SqlJsStatic {
