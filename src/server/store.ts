@@ -104,8 +104,9 @@ export class SwitchboardStore {
   }
 
   static async create(dbPath?: string): Promise<SwitchboardStore> {
-    const wasmDir = path.dirname(require.resolve("sql.js/dist/sql-wasm.wasm"));
-    const SQL = await initSqlJs({ locateFile: (file) => path.join(wasmDir, file) });
+    const wasmPath = require.resolve("sql.js/dist/sql-wasm.wasm");
+    const wasmBinary = fs.readFileSync(wasmPath);
+    const SQL = await initSqlJs({ wasmBinary });
 
     let initialBytes: Buffer | null = null;
     if (dbPath && fs.existsSync(dbPath)) {
