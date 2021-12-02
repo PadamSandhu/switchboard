@@ -61,7 +61,7 @@ export function selectWeightedVariant(
   if (totalWeight <= 0) {
     return variants[0].key;
   }
-  const normalizedBucket = bucket;
+  const normalizedBucket = totalWeight === 10000 ? bucket : Math.floor((bucket * totalWeight) / 10000);
   let cumulative = 0;
   for (const variant of variants) {
     const weight = Math.max(0, variant.weightBps);
