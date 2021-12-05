@@ -5,7 +5,7 @@ export interface ParsedSemver {
   prerelease: string[];
 }
 
-const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export function parseSemver(raw: string): ParsedSemver | null {
   const match = SEMVER_RE.exec(raw.trim());
