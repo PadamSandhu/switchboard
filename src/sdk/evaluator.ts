@@ -88,6 +88,9 @@ export function matchRuleOperator(
 }
 
 function getAttribute(context: EvaluationContext, attribute: string): ContextAttributeValue {
+  if (attribute === "subjectKey") {
+    return context.subjectKey;
+  }
   return context.attributes ? context.attributes[attribute] : undefined;
 }
 
