@@ -113,7 +113,7 @@ export class SwitchboardClient {
     return new Promise((resolve, reject) => {
       const req = transport.request(
         target,
-        { method: "GET", headers },
+        { method: "GET", headers, agent: false },
         (res) => {
           const chunks: Buffer[] = [];
           res.on("data", (chunk: Buffer) => chunks.push(chunk));
