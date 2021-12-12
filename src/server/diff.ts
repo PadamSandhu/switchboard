@@ -63,8 +63,8 @@ export function computeJsonDiff(
   return [
     {
       path: prefix || "$",
-      before,
-      after
+      before: before === undefined ? null : before,
+      after: after === undefined ? null : after
     }
   ];
 }
