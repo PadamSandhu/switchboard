@@ -100,6 +100,9 @@ export function buildApp(options: BuildAppOptions): {
       try {
         const environment = parseEnvironment(request.params.env);
         const body = updateFlagEnvironmentSchema.parse(request.body);
+        if (body.rolloutBps < 0 || body.rolloutBps > 10000) {
+          return reply.code(400).send({ error: "rolloutBps must be between 0 and 10000" });
+        }
         const actor = extractActor(request);
         const { flag, revision } = store.updateFlagEnvironment(
           request.params.key,
