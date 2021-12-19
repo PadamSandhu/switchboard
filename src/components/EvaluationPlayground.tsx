@@ -36,7 +36,7 @@ export const EvaluationPlayground: React.FC<EvaluationPlaygroundProps> = ({
       }
     }
     return evaluateFlag(flagsByKey, flagKey, {
-      subjectKey,
+      subjectKey: subjectKey || "anonymous",
       attributes: {
         email,
         country,
