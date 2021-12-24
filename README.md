@@ -35,3 +35,9 @@ npm run dev
 - `GET /api/v1/stream` (SSE with `Last-Event-ID` replay)
 - `GET /api/v1/audit`
 
+## Testing
+
+```bash
+npm run typecheck
+npm test
+```
