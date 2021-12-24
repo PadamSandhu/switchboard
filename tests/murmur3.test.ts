@@ -89,4 +89,16 @@ test("selectWeightedVariant preserves configured A/B/n split proportions", () =>
   assert.ok(Math.abs(counts.treatment_b / total - 0.25) < 0.025);
 });
 
+
+test("selectWeightedVariant handles empty and zero-weight variant lists", () => {
+  assert.is(selectWeightedVariant(1200, []), null);
+  assert.is(
+    selectWeightedVariant(1200, [
+      { key: "control", weightBps: 0 },
+      { key: "treatment_a", weightBps: 0 }
+    ]),
+    "control"
+  );
+});
+
 test.run();
