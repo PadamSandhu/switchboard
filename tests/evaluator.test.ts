@@ -169,4 +169,24 @@ test("rollout threshold excludes subjects at 0% and includes at 100%", () => {
   assert.is(included.value, true);
 });
 
+
+test("targeting rules can match directly against subjectKey", () => {
+  const flags = makeFlag({
+    rolloutBps: 0,
+    rules: [
+      {
+        id: "r_canary_subject",
+        priority: 1,
+        attribute: "subjectKey",
+        operator: "eq",
+        value: "canary_acct_7",
+        serveVariant: "on"
+      }
+    ]
+  });
+  const hit = evaluateFlag(flags, "feature-alpha", { subjectKey: "canary_acct_7" });
+  assert.is(hit.reason, "RULE_MATCH");
+  assert.is(hit.value, true);
+});
+
 test.run();
