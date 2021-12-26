@@ -256,4 +256,37 @@ test("SSE delta stream delivers live updates and replays missed events via Last-
   store.close();
 });
 
+
+test("missing flag lookup and out-of-range rolloutBps return 404 and 400", async () => {
+  const store = await SwitchboardStore.create();
+  seedDatabase(store);
+  const { app } = buildApp({ store });
+
+  const missing = await app.inject({ method: "GET", url: "/api/v1/flags/nonexistent-flag" });
+  assert.is(missing.statusCode, 404);
+
+  const flagRes = await app.inject({ method: "GET", url: "/api/v1/flags/checkout-one-click" });
+  const { flag } = flagRes.json() as { flag: FeatureFlag };
+  const prod = flag.environments.production;
+
+  const badRange = await app.inject({
+    method: "PUT",
+    url: "/api/v1/flags/checkout-one-click/environments/production",
+    payload: {
+      enabled: prod.enabled,
+      killSwitch: false,
+      rolloutBps: 15000,
+      defaultVariant: prod.defaultVariant,
+      offVariant: prod.offVariant,
+      rules: prod.rules,
+      prerequisites: prod.prerequisites,
+      expectedVersion: prod.version
+    }
+  });
+  assert.is(badRange.statusCode, 400);
+
+  await app.close();
+  store.close();
+});
+
 test.run();
