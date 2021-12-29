@@ -133,4 +133,16 @@ test("All four Next.js pages render complete HTML snapshots via SSR", async () =
   store.close();
 });
 
+
+test("RolloutBar renders disabled environment indicator when disabled", () => {
+  const disabledHtml = ReactDOMServer.renderToString(
+    React.createElement(RolloutBar, {
+      rolloutBps: 5000,
+      variants: [],
+      enabled: false
+    })
+  );
+  assert.ok(disabledHtml.includes("Environment disabled"));
+});
+
 test.run();
