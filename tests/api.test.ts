@@ -289,4 +289,33 @@ test("missing flag lookup and out-of-range rolloutBps return 404 and 400", async
   store.close();
 });
 
+
+test("experiments and api key endpoints create and list records", async () => {
+  const store = await SwitchboardStore.create();
+  seedDatabase(store);
+  const { app } = buildApp({ store });
+
+  const expList = await app.inject({
+    method: "GET",
+    url: "/api/v1/experiments?environment=production"
+  });
+  assert.is(expList.statusCode, 200);
+  assert.ok(expList.json().experiments.length >= 1);
+
+  const keyCreated = await app.inject({
+    method: "POST",
+    url: "/api/v1/keys",
+    payload: { label: "CI Evaluation Runner", environment: "staging" }
+  });
+  assert.is(keyCreated.statusCode, 201);
+  assert.ok(keyCreated.json().plaintextKey.startsWith("sb_stg_"));
+
+  const keyList = await app.inject({ method: "GET", url: "/api/v1/keys" });
+  assert.is(keyList.statusCode, 200);
+  assert.ok(keyList.json().keys.length >= 3);
+
+  await app.close();
+  store.close();
+});
+
 test.run();
