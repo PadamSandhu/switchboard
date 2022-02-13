@@ -46,6 +46,7 @@ export function murmurhash3_x86_32(input: string, seed = 0): number {
 }
 
 export function computeBucket(flagKey: string, salt: string, subjectKey: string): number {
+  // Map 32-bit unsigned hash into 0..9999 basis points for 0.01% granularity
   const hash = murmurhash3_x86_32(`${flagKey}:${salt}:${subjectKey}`);
   return hash % 10000;
 }
