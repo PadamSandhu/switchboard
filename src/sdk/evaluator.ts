@@ -219,6 +219,7 @@ function evaluateInternal(
 
   const weighted = variants.filter((variant) => variant.weightBps > 0);
   if (weighted.length > 1) {
+    // Separate arm salt keeps variant assignment invariant across rollout expansions
     const armBucket = computeBucket(flag.key, `${config.salt}:variant`, context.subjectKey);
     const chosenKey = selectWeightedVariant(armBucket, weighted) || config.defaultVariant;
     const chosen = resolveVariantValue(variants, chosenKey);
