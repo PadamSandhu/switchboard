@@ -76,6 +76,7 @@ export class SwitchboardClient {
           config: envConfig
         };
         this.snapshot.revision = event.revision;
+        this.snapshot.generatedAt = event.timestamp;
       }
     }
   }
