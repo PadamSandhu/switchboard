@@ -736,7 +736,7 @@ export class SwitchboardStore {
       params.$actor = options.actor;
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-    const limit = Math.min(Math.max(options?.limit || 50, 1), 200);
+    const limit = Math.min(Math.max(Math.floor(options?.limit || 50), 1), 200);
     const rows = this.queryAll(
       `SELECT id, actor, action, resource_type, resource_key, environment, diffs_json, created_at FROM audit_events ${where} ORDER BY rowid DESC LIMIT ${limit}`,
       params
