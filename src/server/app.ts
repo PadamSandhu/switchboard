@@ -37,9 +37,10 @@ export function buildApp(options: BuildAppOptions): {
   });
 
   app.get("/api/health", async () => {
+    const revision = store.getProjectRevision();
     return {
       status: "ok",
-      revision: store.getProjectRevision(),
+      revision,
       flagsCount: store.listFlags().length
     };
   });
