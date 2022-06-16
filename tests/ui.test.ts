@@ -30,7 +30,7 @@ test("Layout and RolloutBar render environment controls and variant proportions"
       React.createElement("div", null, "Workspace Ready")
     )
   );
-  assert.ok(layoutHtml.includes("Switchboard"));
+  assert.ok(layoutHtml.includes("switchboard"));
   assert.ok(layoutHtml.includes("SSE Live"));
   assert.ok(layoutHtml.includes("Workspace Ready"));
 

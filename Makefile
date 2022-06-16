@@ -1,7 +1,7 @@
 .PHONY: install build server dev seed test typecheck clean
 
 install:
-	npm install --no-package-lock
+	npm install
 
 typecheck:
 	npm run typecheck

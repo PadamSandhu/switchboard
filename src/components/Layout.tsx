@@ -22,8 +22,18 @@ export const Layout: React.FC<LayoutProps> = ({
       <header className="sb-header">
         <div className="sb-brand-group">
           <a href="/" className="sb-brand">
-            <span className="sb-brand-mark">SB</span>
-            <span>Switchboard</span>
+            <svg
+              className="sb-brand-toggle"
+              width="28"
+              height="16"
+              viewBox="0 0 28 16"
+              aria-hidden="true"
+            >
+              <rect x="0" y="0" width="28" height="16" rx="8" fill="#0969da" />
+              <circle cx="20" cy="8" r="5" fill="#ffffff" />
+            </svg>
+            <span className="sb-brand-name">switchboard</span>
+            <span className="sb-brand-version">v1</span>
           </a>
           <nav className="sb-nav" aria-label="Primary">
             <a

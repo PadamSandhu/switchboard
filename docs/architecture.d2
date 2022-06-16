@@ -1,0 +1,38 @@
+direction: down
+
+admin: "Next.js Admin UI (:3000) — Flags, Experiments & Audit"
+
+containers: "" {
+  style.fill: transparent
+  style.stroke: transparent
+  grid-columns: 2
+  horizontal-gap: 110
+
+  control: "Fastify Control Plane (:4100)" {
+    style.stroke-dash: 4
+    grid-rows: 2
+    vertical-gap: 65
+    api: "REST & SSE API\nIf-Match Versioning"
+    db: "SQLite Rules & Audit" {
+      shape: cylinder
+    }
+  }
+
+  sdk_proc: "Connected SDK Process" {
+    style.stroke-dash: 4
+    grid-rows: 2
+    vertical-gap: 65
+    hasher: "MurmurHash3 (0..9999)\nDeterministic Rollouts"
+    sse: "SSE Last-Event-ID\nDelta Catch-Up" {
+      shape: queue
+    }
+  }
+}
+
+admin -> containers.control.api: "PUT /flags/:key/env"
+containers.control.api -> containers.control.db: "audit diff"
+containers.control.api -> containers.sdk_proc.hasher: "GET /api/v1/ruleset" {
+  style.stroke-dash: 4
+}
+containers.control.db -> containers.sdk_proc.sse: "GET /api/v1/stream"
+containers.sdk_proc.sse -> containers.sdk_proc.hasher: "rev++ delta"
